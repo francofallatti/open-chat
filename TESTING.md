@@ -98,6 +98,8 @@ El motor arranca con un proveedor que apunta a un servidor de la propia suite. A
 
 El modelo de prueba publica los esfuerzos de razonamiento de `fakeModel.efforts`. El mismo proveedor trae otro modelo, `fakeModel.plainName`, que no publica ninguno.
 
+El primero es gratis y el segundo de pago, con contextos distintos: en el selector llevan las etiquetas `fakeModel.tags` y `fakeModel.plainTags`.
+
 Más opciones para el mismo `test.use`:
 
 | Opción | Qué hace el modelo de prueba |

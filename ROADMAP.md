@@ -24,7 +24,7 @@ Objetivo: que la interfaz no sepa que detrás hay OpenCode.
 
 - [x] Agente propio de conversación, sin las instrucciones de programación que OpenCode envía por defecto (agente `openchat`, ver la decisión 6).
 - [x] Selector de esfuerzo de razonamiento (las variantes `minimal` a `max` que ya publica cada modelo).
-- [ ] Etiquetar en el selector: gratis, de pago, cupo diario, tamaño de contexto.
+- [x] Etiquetar en el selector: gratis, de pago, cupo diario, tamaño de contexto.
 - [ ] Mostrar el razonamiento del modelo cuando lo emite.
 - [ ] Mensajes de error claros, con la acción a tomar.
 - [ ] Editar y reenviar un mensaje; regenerar una respuesta.

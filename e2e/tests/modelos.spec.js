@@ -13,7 +13,7 @@ test("MOD-001 el selector lista modelos agrupados por proveedor", async ({ page 
 test("MOD-002 elegir un modelo lo deja seleccionado y cierra el menú", async ({ page }) => {
   await page.locator("#model-btn").click();
   const other = page.locator("#model-list .model-option[aria-selected='false']").first();
-  const name = (await other.textContent()).trim();
+  const name = (await other.locator(".model-name").textContent()).trim();
   await other.click();
 
   await expect(page.locator("#model-menu")).toBeHidden();
@@ -59,9 +59,9 @@ test("MOD-006 las flechas recorren la lista de modelos y Enter elige el activo",
   await page.keyboard.press("Home");
   await expect(active).toHaveText((await options.nth(0).textContent()).trim());
   await page.keyboard.press("ArrowDown");
-  const second = (await options.nth(1).textContent()).trim();
+  const second = (await options.nth(1).locator(".model-name").textContent()).trim();
   await expect(active).toHaveCount(1);
-  await expect(active).toHaveText(second);
+  await expect(active).toHaveText((await options.nth(1).textContent()).trim());
   await page.keyboard.press("ArrowUp");
   await expect(active).toHaveText((await options.nth(0).textContent()).trim());
   await page.keyboard.press("ArrowDown");
@@ -139,6 +139,69 @@ test("MOD-007 el lector de pantalla recibe una lista de opciones y cuál está a
   const activeId = await page.locator("#model-list .model-option.active").getAttribute("id");
   await expect(search).toHaveAttribute("aria-activedescendant", activeId);
   await expect(options.last()).toHaveAttribute("id", activeId);
+});
+
+test("MOD-015 los modelos gratuitos de OpenCode avisan que tienen cupo diario", async ({ page }) => {
+  await page.locator("#model-btn").click();
+  const tags = page.getByRole("group", { name: "OpenCode", exact: true }).locator(".model-tags");
+
+  // Se usan sin clave propia: son gratis hasta un cupo que se renueva cada día.
+  await expect(tags.first()).toHaveText(/^Gratis · cupo diario · contexto \d+(,\d)?[KM]$/);
+  // El cupo diario nunca aparece en un modelo que no sea gratis.
+  for (const text of await page.locator("#model-list .model-tags").allTextContents()) {
+    if (text.includes("cupo diario")) expect(text).toMatch(/^Gratis · cupo diario/);
+  }
+});
+
+test.describe("etiquetas del selector, con el modelo de prueba", () => {
+  test.use({ useFakeModel: true });
+
+  const option = (page, name) => page.locator("#model-list .model-option").filter({ has: page.locator(".model-name", { hasText: name }) });
+
+  test("MOD-014 cada modelo dice si es gratis o de pago y el tamaño de su contexto", async ({ page, fakeModel }) => {
+    await page.locator("#model-btn").click();
+    const free = option(page, fakeModel.name);
+    const paid = option(page, fakeModel.plainName);
+
+    // Gratis con la clave de otro proveedor: no se le atribuye un cupo diario.
+    await expect(free.locator(".model-tags")).toHaveText(fakeModel.tags);
+    await expect(paid.locator(".model-tags")).toHaveText(fakeModel.plainTags);
+    // El lector de pantalla recibe el nombre y las etiquetas en la misma opción.
+    await expect(page.getByRole("option", { name: `${fakeModel.plainName} ${fakeModel.plainTags}` })).toBeVisible();
+
+    // Elegir un modelo deja solo su nombre en el botón.
+    await paid.click();
+    await expect(page.locator("#model-label")).toHaveText(fakeModel.plainName);
+  });
+
+  test("MOD-016 el buscador encuentra los modelos por su etiqueta", async ({ page, fakeModel }) => {
+    await page.locator("#model-btn").click();
+    await page.locator("#model-search").fill("de pago");
+
+    await expect(option(page, fakeModel.plainName)).toBeVisible();
+    await expect(option(page, fakeModel.name)).toHaveCount(0);
+    for (const text of await page.locator("#model-list .model-tags").allTextContents()) expect(text).toMatch(/^De pago/);
+  });
+
+  test("MOD-017 en una ventana angosta las etiquetas se leen enteras y el menú no se sale", async ({ page, fakeModel }) => {
+    await page.setViewportSize({ width: 720, height: 600 });
+    await page.locator("#model-btn").click();
+    await expect(option(page, fakeModel.name)).toBeVisible();
+
+    const overflow = await page.evaluate(() => {
+      const menu = document.querySelector("#model-menu").getBoundingClientRect();
+      const list = document.querySelector("#model-list");
+      return {
+        right: menu.right - window.innerWidth,
+        sideways: list.scrollWidth - list.clientWidth,
+        // Se corta el nombre, nunca la etiqueta.
+        cutTags: [...document.querySelectorAll(".model-tags")].filter((t) => t.scrollWidth > t.clientWidth).length,
+      };
+    });
+    expect(overflow.right, "píxeles del menú fuera de la ventana").toBeLessThanOrEqual(0);
+    expect(overflow.sideways, "desplazamiento lateral de la lista").toBeLessThanOrEqual(0);
+    expect(overflow.cutTags, "etiquetas cortadas").toBe(0);
+  });
 });
 
 test.describe("esfuerzo de razonamiento, con el modelo de prueba", () => {

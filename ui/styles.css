@@ -297,7 +297,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #model-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #model-menu {
   position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 20;
-  width: 320px; max-width: calc(100vw - 48px); max-height: min(420px, 55vh);
+  width: 420px; max-width: calc(100vw - 48px); max-height: min(420px, 55vh);
   display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l); box-shadow: var(--shadow); padding: 6px;
 }
@@ -309,7 +309,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   padding: 7px 10px; border-radius: var(--radius-m); font-size: 14px; cursor: pointer;
 }
 .model-option.active { background: var(--surface-2); }
-.model-option[aria-selected="true"]::after { content: "✓"; color: var(--accent); font-weight: 700; }
+.model-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Gratis o de pago, cupo y contexto: texto callado, sin insignias. Nunca se corta; cede el nombre. */
+.model-tags { flex: none; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+/* La marca del modelo elegido ocupa su lugar en todas las filas: las etiquetas quedan alineadas. */
+.model-option::after { content: ""; flex: none; width: 12px; text-align: center; color: var(--accent); font-weight: 700; }
+.model-option[aria-selected="true"]::after { content: "✓"; }
 .model-empty { padding: 12px 10px; font-size: 13px; color: var(--text-3); }
 
 /* Esfuerzo de razonamiento: mismo tono callado que el botón del modelo. Solo se

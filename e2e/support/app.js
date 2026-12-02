@@ -117,6 +117,9 @@ async function startFakeModel({ answer, failure, stall, key }) {
     efforts: FAKE_EFFORTS,
     /** Otro modelo del mismo proveedor, que no publica esfuerzos. */
     plainName: "Básico sin esfuerzos",
+    /** Etiquetas de cada uno en el selector: el primero es gratis y el otro de pago. */
+    tags: "Gratis · contexto 100K",
+    plainTags: "De pago · contexto 1M",
     /** Cuerpos de las peticiones recibidas, en orden. */
     requests,
     /** Clave con la que llegó cada petición, en orden. */
@@ -135,13 +138,15 @@ async function startFakeModel({ answer, failure, stall, key }) {
               name: "Modelo de prueba",
               capabilities: { tools: true, input: ["text"], output: ["text"] },
               limit: { context: 100000, output: 4000 },
+              cost: [{ input: 0, output: 0 }],
               // Sin esta lista el motor le pone `low`, `medium` y `high` por su cuenta.
               variants: FAKE_EFFORTS.map((id) => ({ id, settings: { reasoningEffort: id } })),
             },
             plain: {
               name: "Básico sin esfuerzos",
               capabilities: { tools: true, input: ["text"], output: ["text"] },
-              limit: { context: 100000, output: 4000 },
+              limit: { context: 1048576, output: 4000 },
+              cost: [{ input: 2, output: 8 }],
               variants: [],
             },
           },
