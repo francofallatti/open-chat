@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::chat::{
     Chat, ChatError, EngineStatus, ErrorKind, Event, Message, Model, ModelCatalog, ModelRef, Part,
-    Provider, StreamKind,
+    Price, Provider, StreamKind,
 };
 
 const USER: &str = "opencode";
@@ -37,6 +37,8 @@ pub const TESTED_SERIES: (u64, u64) = (2, 3);
 /// Variante con la que OpenCode nombra "el esfuerzo propio del modelo".
 const DEFAULT_VARIANT: &str = "default";
 const AGENT_ID: &str = "openchat";
+/// Proveedor de los modelos gratuitos que OpenCode ofrece sin clave propia.
+const FREE_SERVICE: &str = "opencode";
 const AGENT_SYSTEM: &str = "You are the assistant in OpenChat, a desktop chat app. You are having a conversation with a person: answer what they ask, clearly and directly.
 
 - Reply in the language the person writes in.
@@ -299,6 +301,9 @@ impl Engine {
                     provider_name: provider_name(provider),
                     name: text(m, "name").unwrap_or(id).to_owned(),
                     efforts: own_efforts(m),
+                    price: own_price(m),
+                    daily_quota: has_daily_quota(m),
+                    context: m.pointer("/limit/context").and_then(Value::as_u64).filter(|c| *c > 0),
                 })
             })
             .collect();
@@ -474,6 +479,25 @@ fn own_efforts(model: &Value) -> Vec<String> {
         .filter(|id| *id != DEFAULT_VARIANT)
         .map(str::to_owned)
         .collect()
+}
+
+/// OpenCode publica el costo por millón de tokens, en uno o más tramos según el
+/// tamaño del pedido. Es gratis solo si todos los tramos valen cero.
+fn own_price(model: &Value) -> Option<Price> {
+    let tiers = model.get("cost")?.as_array().filter(|tiers| !tiers.is_empty())?;
+    let charges = |tier: &Value| {
+        ["input", "output"]
+            .iter()
+            .any(|key| tier.get(key).and_then(Value::as_f64).unwrap_or(0.0) > 0.0)
+    };
+    Some(if tiers.iter().any(charges) { Price::Paid } else { Price::Free })
+}
+
+/// El motor no publica el cupo. Se deduce: los modelos gratuitos del servicio
+/// de OpenCode se usan sin clave propia y tienen un cupo diario compartido
+/// (al agotarlo responden `provider.free-limit`).
+fn has_daily_quota(model: &Value) -> bool {
+    text(model, "providerID") == Some(FREE_SERVICE) && own_price(model) == Some(Price::Free)
 }
 
 fn own_chat(session: &Value) -> Option<Chat> {
@@ -838,6 +862,36 @@ mod tests {
         assert_eq!(own_efforts(&model), ["none", "high"]);
         assert!(own_efforts(&json!({ "id": "big-pickle", "variants": [] })).is_empty());
         assert!(own_efforts(&json!({ "id": "sin-campo" })).is_empty());
+    }
+
+    #[test]
+    fn tells_free_models_from_paid_ones() {
+        // Formas capturadas de `/api/model` en OpenCode 2.3.2.
+        let free = json!({ "providerID": "google", "cost": [{ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }] });
+        let paid = json!({ "providerID": "google", "cost": [{ "input": 0.3, "output": 2.5, "cache": { "read": 0.03, "write": 0 } }] });
+        // Gratis en el primer tramo y de pago en los pedidos grandes: es de pago.
+        let tiered = json!({ "cost": [
+            { "input": 0, "output": 0 },
+            { "tier": { "type": "context", "size": 200000 }, "input": 4, "output": 18 },
+        ] });
+        assert_eq!(own_price(&free), Some(Price::Free));
+        assert_eq!(own_price(&paid), Some(Price::Paid));
+        assert_eq!(own_price(&tiered), Some(Price::Paid));
+        // Sin costo publicado no se afirma nada.
+        assert_eq!(own_price(&json!({ "id": "sin-costo" })), None);
+        assert_eq!(own_price(&json!({ "cost": [] })), None);
+        assert_eq!(serde_json::to_value(Price::Free).unwrap(), json!("free"));
+    }
+
+    #[test]
+    fn only_the_free_models_of_opencode_have_a_daily_quota() {
+        let free = json!([{ "input": 0, "output": 0 }]);
+        let paid = json!([{ "input": 1, "output": 2 }]);
+        assert!(has_daily_quota(&json!({ "providerID": "opencode", "cost": free })));
+        assert!(!has_daily_quota(&json!({ "providerID": "opencode", "cost": paid })));
+        assert!(!has_daily_quota(&json!({ "providerID": "opencode" })));
+        // Gratis con la clave propia de otro proveedor: su cupo no se conoce.
+        assert!(!has_daily_quota(&json!({ "providerID": "google", "cost": free })));
     }
 
     #[test]

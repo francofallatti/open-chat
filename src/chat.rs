@@ -26,6 +26,19 @@ pub struct Model {
     /// Esfuerzos de razonamiento que se pueden elegir, en el orden en que el
     /// modelo los publica. Vacío si no admite elegir.
     pub efforts: Vec<String>,
+    /// Si usarlo cuesta dinero. Sin valor cuando el modelo no publica su costo.
+    pub price: Option<Price>,
+    /// Es gratis hasta un cupo que se renueva cada día.
+    pub daily_quota: bool,
+    /// Tamaño del contexto, en tokens. Sin valor cuando el modelo no lo publica.
+    pub context: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Price {
+    Free,
+    Paid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

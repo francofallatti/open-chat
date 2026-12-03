@@ -161,12 +161,46 @@ function renderEffort(efforts) {
   el.effort.value = state.model?.effort || "";
 }
 
+/* ---------- etiquetas del selector ---------- */
+
+// 1048576 → "1M", 262144 → "262K": el tamaño del contexto, en tokens.
+function contextLabel(tokens) {
+  if (tokens >= 1e6) return `${String(Math.round(tokens / 1e5) / 10).replace(".", ",")}M`;
+  return `${Math.round(tokens / 1000)}K`;
+}
+
+// Lo que se sabe de un modelo, en el orden en que se lee. `prefix` es la parte
+// que solo recibe el lector de pantalla: a la vista, "200K" se entiende por el lugar.
+function modelTags(model) {
+  const tags = [];
+  if (model.price === "free") tags.push({ text: "Gratis" });
+  if (model.price === "paid") tags.push({ text: "De pago" });
+  if (model.dailyQuota) tags.push({ text: "cupo diario" });
+  if (model.context) tags.push({ prefix: "contexto ", text: contextLabel(model.context) });
+  return tags;
+}
+
+function tagsText(model) {
+  return modelTags(model).map((tag) => (tag.prefix || "") + tag.text).join(" · ");
+}
+
+function tagsNode(model) {
+  const box = node("span", "model-tags");
+  box.title = tagsText(model);
+  modelTags(model).forEach((tag, index) => {
+    if (index) box.append(" · ");
+    if (tag.prefix) box.append(node("span", "sr-only", tag.prefix));
+    box.append(tag.text);
+  });
+  return box;
+}
+
 // keepActive: la lista se vuelve a dibujar porque cambió el catálogo, no porque
 // la persona buscó, así que la opción activa sigue siendo la que era.
 function renderModelList(keepActive = false) {
   const previous = keepActive ? el.modelList.querySelector(".model-option.active")?.dataset.key : null;
   const term = el.modelSearch.value.trim().toLowerCase();
-  const matches = state.models.filter((m) => !term || `${m.name} ${m.providerName} ${m.id}`.toLowerCase().includes(term));
+  const matches = state.models.filter((m) => !term || `${m.name} ${m.providerName} ${m.id} ${tagsText(m)}`.toLowerCase().includes(term));
   el.modelList.replaceChildren();
   if (!matches.length) {
     el.modelList.append(node("div", "model-empty", state.models.length ? "Ningún modelo coincide." : "No hay modelos. Conecta un proveedor."));
@@ -189,7 +223,11 @@ function renderModelList(keepActive = false) {
     for (const m of items) {
       // El foco se queda en el buscador: las opciones no son botones y la activa
       // se le indica al lector de pantalla con aria-activedescendant.
-      const option = node("div", "model-option", m.name);
+      const option = node("div", "model-option");
+      const name = node("span", "model-name", m.name);
+      name.title = m.name; // un nombre largo se corta para dejarle lugar a las etiquetas
+      option.append(name);
+      if (modelTags(m).length) option.append(tagsNode(m));
       option.id = `model-option-${count++}`;
       option.dataset.key = `${m.provider}/${m.id}`;
       option.setAttribute("role", "option");
@@ -259,6 +297,8 @@ function toggleModelMenu(open) {
     const button = el.modelBtn.getBoundingClientRect();
     const space = el.main.classList.contains("empty") ? window.innerHeight - button.bottom : button.top;
     el.modelMenu.style.maxHeight = `${Math.max(140, Math.min(420, space - 20))}px`;
+    // Tampoco pasa del borde derecho cuando la ventana es angosta.
+    el.modelMenu.style.width = `${Math.min(420, window.innerWidth - button.left - 16)}px`;
     renderModelList();
     el.modelSearch.focus();
   }
